@@ -1,0 +1,46 @@
+{
+  "id": "copilotAsk00000001",
+  "name": "Copilot Ask (reusable sub-workflow)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "b2e1d3f5-0000-4000-8000-000000000001",
+      "name": "When called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/ask",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { prompt: $json.prompt, model: $json.model, sessionId: $json.sessionId } }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "b2e1d3f5-0000-4000-8000-000000000002",
+      "name": "Copilot CLI bridge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "copilotBridgeCred01",
+          "name": "Copilot Bridge Token"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When called by another workflow": { "main": [[{ "node": "Copilot CLI bridge", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

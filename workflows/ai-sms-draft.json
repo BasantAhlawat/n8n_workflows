@@ -1,0 +1,64 @@
+{
+  "id": "aiSmsDraft0000001",
+  "name": "AI SMS Draft (webhook -> Copilot -> SMS text)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-sms-draft",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c3f2e4a6-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "7c1a3d8e-2222-4333-8444-555566667777"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst name = b.name || 'there';\nconst topic = b.topic || 'a friendly hello';\nconst prompt = `Write one SMS (max 140 characters, plain text, no emojis, no quotes) to ${name} about: ${topic}. Output only the SMS text.`;\nreturn [{ json: { prompt } }];"
+      },
+      "id": "c3f2e4a6-0000-4000-8000-000000000002",
+      "name": "Build prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "copilotAsk00000001",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "c3f2e4a6-0000-4000-8000-000000000003",
+      "name": "Ask Copilot",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { to: $('Webhook').item.json.body.to, sms: $json.result, sessionId: $json.sessionId } }}",
+        "options": {}
+      },
+      "id": "c3f2e4a6-0000-4000-8000-000000000004",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Build prompt", "type": "main", "index": 0 }]] },
+    "Build prompt": { "main": [[{ "node": "Ask Copilot", "type": "main", "index": 0 }]] },
+    "Ask Copilot": { "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

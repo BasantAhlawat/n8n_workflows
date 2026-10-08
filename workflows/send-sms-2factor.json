@@ -1,0 +1,204 @@
+{
+  "id": "sendSms2Factor001",
+  "name": "Send SMS via 2Factor (reusable sub-workflow)",
+  "nodes": [
+    {
+      "parameters": { "inputSource": "passthrough" },
+      "id": "d4a30000-0000-4000-8000-000000000001",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "dry-1",
+              "leftValue": "={{ $env.SMS_DRY_RUN !== 'false' }}",
+              "rightValue": "",
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d4a30000-0000-4000-8000-000000000002",
+      "name": "Dry run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { Status: 'Success', Details: 'DRYRUN-' + Math.random().toString(36).slice(2, 10) } };"
+      },
+      "id": "d4a30000-0000-4000-8000-000000000003",
+      "name": "Simulate send",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, -120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://2factor.in/API/V1/{{ $env.TWOFACTOR_API_KEY }}/ADDON_SERVICES/SEND/PSMS",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            { "name": "From", "value": "={{ $env.SMS_SENDER_ID }}" },
+            { "name": "To", "value": "={{ $('When called').item.json.to }}" },
+            { "name": "Msg", "value": "={{ $('When called').item.json.message }}" }
+          ]
+        },
+        "options": {
+          "response": { "response": { "neverError": true } },
+          "batching": { "batch": { "batchSize": 1, "batchInterval": 1000 } },
+          "timeout": 30000
+        }
+      },
+      "id": "d4a30000-0000-4000-8000-000000000004",
+      "name": "2Factor: send SMS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 120],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $('When called').item.json;\nconst r = $json;\nconst ok = String(r.Status).toLowerCase() === 'success';\nreturn { json: { ...input, sendStatus: ok ? 'SENT' : 'FAILED', sessionId: ok ? r.Details : null, sendError: ok ? null : String(r.Details ?? r.error?.message ?? r.error ?? JSON.stringify(r)) } };"
+      },
+      "id": "d4a30000-0000-4000-8000-000000000005",
+      "name": "Parse send result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 0]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $env.SMS_DRY_RUN !== 'false' ? 1 : 30 }}",
+        "unit": "seconds"
+      },
+      "id": "d4a30000-0000-4000-8000-000000000006",
+      "name": "Wait for delivery report",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [920, 0],
+      "webhookId": "9d2b1c3e-3333-4444-8555-666677778888"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "id": "sw-1",
+                    "leftValue": "={{ $json.sendStatus !== 'SENT' }}",
+                    "rightValue": "",
+                    "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "not sent"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "id": "sw-2",
+                    "leftValue": "={{ $env.SMS_DRY_RUN !== 'false' }}",
+                    "rightValue": "",
+                    "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "dry run"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra", "renameFallbackOutput": "live" }
+      },
+      "id": "d4a30000-0000-4000-8000-000000000007",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1140, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { Status: 'Success', Details: 'DELIVERED (dry run, nothing was sent)' } };"
+      },
+      "id": "d4a30000-0000-4000-8000-000000000008",
+      "name": "Simulate delivery report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1380, 0]
+    },
+    {
+      "parameters": {
+        "url": "=https://2factor.in/API/V1/{{ $env.TWOFACTOR_API_KEY }}/ADDON_SERVICES/RPT/PSMS/{{ $json.sessionId }}",
+        "options": {
+          "response": { "response": { "neverError": true } },
+          "timeout": 30000
+        }
+      },
+      "id": "d4a30000-0000-4000-8000-000000000009",
+      "name": "2Factor: delivery report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1380, 140],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const s = $('Parse send result').item.json;\nconst r = $json;\nlet deliveryStatus = 'NOT_SENT';\nlet deliveryDetail = '';\nif (s.sendStatus === 'SENT') {\n  deliveryDetail = String(r.Details ?? r.error?.message ?? r.error ?? '');\n  const u = deliveryDetail.toUpperCase();\n  if (/UNDELIV|FAIL|REJECT|EXPIRED|BLOCK/.test(u)) deliveryStatus = 'FAILED';\n  else if (u.includes('DELIVERED')) deliveryStatus = 'DELIVERED';\n  else deliveryStatus = 'PENDING_OR_UNKNOWN';\n}\nreturn { json: { ...s, deliveryStatus, deliveryDetail } };"
+      },
+      "id": "d4a30000-0000-4000-8000-000000000010",
+      "name": "Shape result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1640, 0]
+    }
+  ],
+  "connections": {
+    "When called": { "main": [[{ "node": "Dry run?", "type": "main", "index": 0 }]] },
+    "Dry run?": {
+      "main": [
+        [{ "node": "Simulate send", "type": "main", "index": 0 }],
+        [{ "node": "2Factor: send SMS", "type": "main", "index": 0 }]
+      ]
+    },
+    "Simulate send": { "main": [[{ "node": "Parse send result", "type": "main", "index": 0 }]] },
+    "2Factor: send SMS": { "main": [[{ "node": "Parse send result", "type": "main", "index": 0 }]] },
+    "Parse send result": { "main": [[{ "node": "Wait for delivery report", "type": "main", "index": 0 }]] },
+    "Wait for delivery report": { "main": [[{ "node": "Route", "type": "main", "index": 0 }]] },
+    "Route": {
+      "main": [
+        [{ "node": "Shape result", "type": "main", "index": 0 }],
+        [{ "node": "Simulate delivery report", "type": "main", "index": 0 }],
+        [{ "node": "2Factor: delivery report", "type": "main", "index": 0 }]
+      ]
+    },
+    "Simulate delivery report": { "main": [[{ "node": "Shape result", "type": "main", "index": 0 }]] },
+    "2Factor: delivery report": { "main": [[{ "node": "Shape result", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

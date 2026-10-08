@@ -1,0 +1,163 @@
+{
+  "id": "smsCampaignExcel01",
+  "name": "SMS Campaign from Excel (upload -> template -> 2Factor -> results log)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "sms-campaign",
+        "formTitle": "SMS Campaign",
+        "formDescription": "Upload the customer Excel file (.xlsx). Needs columns: name, phone, website.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Customer Excel file",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".xlsx",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5b40000-0000-4000-8000-000000000001",
+      "name": "Upload Excel",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [0, 0],
+      "webhookId": "3e8c5a1b-4444-4555-8666-777788889999"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "={{ Object.keys($binary)[0] }}",
+        "options": {}
+      },
+      "id": "e5b40000-0000-4000-8000-000000000002",
+      "name": "Read rows",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Edit the two SMS templates here. {name} is replaced with the customer's name.\nconst TEMPLATE_NO_WEBSITE = 'Hi {name}, we noticed your business has no website yet. Brivo Digital can build one for you - free sample, pay only after approval. Call 8373930545';\nconst TEMPLATE_POOR_WEBSITE = 'Hi {name}, we reviewed your website and see room to improve its speed and design. Brivo Digital offers a free redesign sample. Call 8373930545';\n\nconst row = $json;\nconst norm = (k) => String(k).toLowerCase().replace(/[^a-z0-9]/g, '');\nconst pick = (...aliases) => {\n  for (const key of Object.keys(row)) {\n    if (aliases.includes(norm(key))) return String(row[key] ?? '').trim();\n  }\n  return '';\n};\n\nconst name = pick('name', 'customername', 'customer', 'businessname', 'companyname', 'company');\nconst phone = pick('phone', 'mobile', 'phonenumber', 'mobilenumber', 'contact', 'contactnumber', 'number');\nconst website = pick('website', 'websiteurl', 'site', 'url', 'web');\n\nconst digits = phone.replace(/\\D/g, '');\nconst to = digits.length >= 10 ? digits.slice(-10) : '';\nconst hasWebsite = website !== '';\nconst template = hasWebsite ? 'POOR_WEBSITE' : 'NO_WEBSITE';\nconst message = (hasWebsite ? TEMPLATE_POOR_WEBSITE : TEMPLATE_NO_WEBSITE).replaceAll('{name}', name || 'there');\n\nreturn { json: { row: $itemIndex + 2, name, phone, website, template, to, message, valid: to !== '' } };"
+      },
+      "id": "e5b40000-0000-4000-8000-000000000003",
+      "name": "Choose template and build message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "valid-1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e5b40000-0000-4000-8000-000000000004",
+      "name": "Valid phone?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "sendSms2Factor001",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "e5b40000-0000-4000-8000-000000000005",
+      "name": "Send SMS via 2Factor",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [900, -100]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { ...$json, sendStatus: 'SKIPPED', sessionId: null, sendError: 'Invalid or missing phone number', deliveryStatus: 'NOT_SENT', deliveryDetail: '' } };"
+      },
+      "id": "e5b40000-0000-4000-8000-000000000006",
+      "name": "Mark skipped",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 120]
+    },
+    {
+      "parameters": {},
+      "id": "e5b40000-0000-4000-8000-000000000007",
+      "name": "Combine",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1140, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const j = $json;\nreturn { json: { Row: j.row, Name: j.name, Phone: j.phone, Website: j.website, Template: j.template, Message: j.message, SendStatus: j.sendStatus, DeliveryStatus: j.deliveryStatus, DeliveryDetail: j.deliveryDetail, SessionId: j.sessionId, Error: j.sendError, ProcessedAt: new Date().toISOString() } };"
+      },
+      "id": "e5b40000-0000-4000-8000-000000000008",
+      "name": "Result row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 0]
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": { "fileName": "results.xlsx", "sheetName": "SMS results" }
+      },
+      "id": "e5b40000-0000-4000-8000-000000000009",
+      "name": "Make results Excel",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [1580, 0]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/files/sms-results-{{ $now.toFormat('yyyyLLdd-HHmmss') }}.xlsx",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "e5b40000-0000-4000-8000-000000000010",
+      "name": "Save results to local-files",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [1800, 0]
+    }
+  ],
+  "connections": {
+    "Upload Excel": { "main": [[{ "node": "Read rows", "type": "main", "index": 0 }]] },
+    "Read rows": { "main": [[{ "node": "Choose template and build message", "type": "main", "index": 0 }]] },
+    "Choose template and build message": { "main": [[{ "node": "Valid phone?", "type": "main", "index": 0 }]] },
+    "Valid phone?": {
+      "main": [
+        [{ "node": "Send SMS via 2Factor", "type": "main", "index": 0 }],
+        [{ "node": "Mark skipped", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send SMS via 2Factor": { "main": [[{ "node": "Combine", "type": "main", "index": 0 }]] },
+    "Mark skipped": { "main": [[{ "node": "Combine", "type": "main", "index": 1 }]] },
+    "Combine": { "main": [[{ "node": "Result row", "type": "main", "index": 0 }]] },
+    "Result row": { "main": [[{ "node": "Make results Excel", "type": "main", "index": 0 }]] },
+    "Make results Excel": { "main": [[{ "node": "Save results to local-files", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

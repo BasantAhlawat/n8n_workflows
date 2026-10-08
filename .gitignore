@@ -1,0 +1,5 @@
+.env
+n8n-source/
+local-files/
+copilot-bridge/workdir/
+certs/

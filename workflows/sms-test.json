@@ -1,0 +1,48 @@
+{
+  "id": "smsTestWorkflow01",
+  "name": "SMS Test (webhook -> compose message)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sms-test",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1f0c2d4-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "5b0f2c6e-1111-4222-8333-444455556666"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst to = body.to || '+910000000000';\nconst name = body.name || 'there';\nconst message = `Hi ${name}, this is a test SMS from your local n8n.`;\nreturn [{ json: { to, message, length: message.length, status: 'ready_to_send', composedAt: new Date().toISOString() } }];"
+      },
+      "id": "a1f0c2d4-0000-4000-8000-000000000002",
+      "name": "Compose SMS",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "a1f0c2d4-0000-4000-8000-000000000003",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Compose SMS", "type": "main", "index": 0 }]] },
+    "Compose SMS": { "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
